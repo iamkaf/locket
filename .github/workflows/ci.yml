@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (GCC and Clang)
+    # The image pins the compilers: GCC 13 and Clang 18 on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13.16"
+      # mtools for the byte-for-byte comparison, dosfstools for fsck.fat.
+      - run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get install -y --no-install-recommends mtools dosfstools ||
+            { sudo apt-get update && sudo apt-get install -y --no-install-recommends mtools dosfstools; }
+      - run: gcc --version && clang --version && mformat --version
+      - run: gcc -std=c11 -O2 -Wall -Wextra -Werror main.c sleeve.c -o sleeve
+      - run: gcc -std=c11 -Os -Wall -Wextra -Werror -ffreestanding -nostdlib -c sleeve.c -o sleeve.o
+      - run: CC=clang python3 test.py
+      - run: python3 tests/parity.py
+
+  windows:
+    name: Build (MSVC)
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/msvc
+      - shell: pwsh
+        run: cl /nologo /O2 /std:c11 /D_CRT_SECURE_NO_WARNINGS main.c sleeve.c /Fe:sleeve.exe
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory game | Out-Null
+          Set-Content -NoNewline game/GAME.TXT "hello"
+          ./sleeve.exe make game -o game.img -m game.txt --label TEST
+          ./sleeve.exe check game.img game.txt
+          ./sleeve.exe check game game.txt

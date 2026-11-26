@@ -1,0 +1,7 @@
+__pycache__/
+/sleeve
+/sleeve.exe
+/sleeve-asan
+*.o
+*.obj
+*.img
