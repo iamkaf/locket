@@ -1,4 +1,4 @@
-/* sleeve: the command. make a disk from a folder, list a disk, check a
+/* locket: the command. make a disk from a folder, list a disk, check a
    disk or a device against its manifest. See README.md and FORMAT.md. */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -12,17 +12,17 @@
 #include <dirent.h>
 #include <fcntl.h>
 #endif
-#include "sleeve.h"
+#include "locket.h"
 
 static const char usage[] =
-    "usage: sleeve make DIR -o DISK [-m MANIFEST] [--bad-track N]... [--label NAME]\n"
+    "usage: locket make DIR -o DISK [-m MANIFEST] [--bad-track N]... [--label NAME]\n"
     "                       [--serial HEX] [--time UNIX] [--mtools]\n"
-    "       sleeve list DISK [--as-device]\n"
-    "       sleeve check DISK|MOUNTED-FOLDER MANIFEST [--as-device]\n";
+    "       locket list DISK [--as-device]\n"
+    "       locket check DISK|MOUNTED-FOLDER MANIFEST [--as-device]\n";
 
 _Noreturn static void die(const char *fmt, const char *a, const char *b)
 {
-    fprintf(stderr, "sleeve: ");
+    fprintf(stderr, "locket: ");
     fprintf(stderr, fmt, a, b);
     fputc('\n', stderr);
     exit(1);
@@ -85,7 +85,7 @@ static void take(file *f, const char *dir, const char *name)
     if (lstat(path, &st) || !S_ISREG(st.st_mode))
 #endif
         die("refused: %s is not a plain file", path, "");
-    if (st.st_size > (long long)SLV_BYTES)
+    if (st.st_size > (long long)LKT_BYTES)
         die("refused: %s is larger than the disk", path, "");
     f->size = (uint32_t)st.st_size;
     f->time = (int64_t)st.st_mtime;
@@ -98,7 +98,7 @@ static void take(file *f, const char *dir, const char *name)
 /* The plain files in dir, sorted by name. */
 static file *folder(const char *dir, int *n)
 {
-    file *f = grab(sizeof *f * (SLV_ENTRIES + 1));
+    file *f = grab(sizeof *f * (LKT_ENTRIES + 1));
     *n = 0;
 #ifdef _WIN32
     char pattern[4096];
@@ -110,7 +110,7 @@ static file *folder(const char *dir, int *n)
     do {
         if (!strcmp(d.cFileName, ".") || !strcmp(d.cFileName, ".."))
             continue;
-        if (*n == (int)SLV_ENTRIES)
+        if (*n == (int)LKT_ENTRIES)
             die("refused: %s holds more files than the root directory holds", dir, "");
         take(&f[(*n)++], dir, d.cFileName);
     } while (FindNextFileA(h, &d));
@@ -123,7 +123,7 @@ static file *folder(const char *dir, int *n)
     while ((e = readdir(d))) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
             continue;
-        if (*n == (int)SLV_ENTRIES)
+        if (*n == (int)LKT_ENTRIES)
             die("refused: %s holds more files than the root directory holds", dir, "");
         take(&f[(*n)++], dir, e->d_name);
     }
@@ -136,19 +136,19 @@ static file *folder(const char *dir, int *n)
 /* ------------------------------------------------------------ a disk or a device */
 
 typedef struct {
-    uint8_t *bytes;          /* SLV_BYTES; only the sectors read are set */
+    uint8_t *bytes;          /* LKT_BYTES; only the sectors read are set */
     int whole;               /* every byte was read */
-    slv_disk d;
+    lkt_disk d;
 } disk;
 
-static void bad_disk(const char *path, slv_disk *d, int e)
+static void bad_disk(const char *path, lkt_disk *d, int e)
 {
     char at[64] = "";
-    if (e == SLV_ENTRY || e == SLV_LOST)
+    if (e == LKT_ENTRY || e == LKT_LOST)
         snprintf(at, sizeof at, ", at cluster %lu", (unsigned long)d->at);
-    else if (e == SLV_CHAIN || e == SLV_LENGTH)
+    else if (e == LKT_CHAIN || e == LKT_LENGTH)
         snprintf(at, sizeof at, ", at root entry %lu", (unsigned long)d->at);
-    fprintf(stderr, "sleeve: %s: %s%s\n", path, slv_error(e), at);
+    fprintf(stderr, "locket: %s: %s%s\n", path, lkt_error(e), at);
     exit(1);
 }
 
@@ -165,15 +165,15 @@ static void load(disk *k, const char *path, int as_device)
 {
     struct stat st;
     FILE *in;
-    uint8_t need[SLV_LAST + 1];
+    uint8_t need[LKT_LAST + 1];
     unsigned c, i, run;
     int e;
     /* Windows cannot stat a drive such as \\.\A:, which is not a file anyway. */
     int file = !stat(path, &st) && (st.st_mode & S_IFMT) == S_IFREG;
-    k->bytes = grab(SLV_BYTES);
+    k->bytes = grab(LKT_BYTES);
     if (!(in = fopen(path, "rb")))
         die("cannot open %s", path, "");
-    if (file && st.st_size != (long long)SLV_BYTES)
+    if (file && st.st_size != (long long)LKT_BYTES)
         die("%s is not a 1,474,560-byte disk image", path, "");
     k->whole = file && !as_device;
 #if defined(POSIX_FADV_DONTNEED)
@@ -181,26 +181,26 @@ static void load(disk *k, const char *path, int as_device)
     posix_fadvise(fileno(in), 0, 0, POSIX_FADV_DONTNEED);
 #endif
     if (k->whole) {
-        read_at(in, path, k->bytes, 0, SLV_BYTES);
+        read_at(in, path, k->bytes, 0, LKT_BYTES);
     } else {
-        read_at(in, path, k->bytes, 0, SLV_SYSTEM * SLV_SECTOR);
-        if ((e = slv_read(k->bytes, &k->d)))
+        read_at(in, path, k->bytes, 0, LKT_SYSTEM * LKT_SECTOR);
+        if ((e = lkt_read(k->bytes, &k->d)))
             bad_disk(path, &k->d, e);
         memset(need, 0, sizeof need);
         for (i = 0; i < k->d.n; i++)
-            for (c = k->d.entry[i].first; c >= 2 && c <= SLV_LAST; c = slv_next(k->bytes, c))
+            for (c = k->d.entry[i].first; c >= 2 && c <= LKT_LAST; c = lkt_next(k->bytes, c))
                 need[c] = 1;
-        for (c = 2; c <= SLV_LAST; c += run) {
-            for (run = 0; c + run <= SLV_LAST && need[c + run]; run++)
+        for (c = 2; c <= LKT_LAST; c += run) {
+            for (run = 0; c + run <= LKT_LAST && need[c + run]; run++)
                 ;
             if (run)
-                read_at(in, path, k->bytes + slv_offset(c), slv_offset(c), run * SLV_SECTOR);
+                read_at(in, path, k->bytes + lkt_offset(c), lkt_offset(c), run * LKT_SECTOR);
             else
                 run = 1;
         }
     }
     fclose(in);
-    if ((e = slv_read(k->bytes, &k->d)))
+    if ((e = lkt_read(k->bytes, &k->d)))
         bad_disk(path, &k->d, e);
 }
 
@@ -213,27 +213,27 @@ static void runs(const uint8_t *bytes, unsigned c, char *out)
         strcpy(out, "-");
         return;
     }
-    while (c >= 2 && c <= SLV_LAST) {
+    while (c >= 2 && c <= LKT_LAST) {
         from = c;
-        while (slv_next(bytes, c) == c + 1)
+        while (lkt_next(bytes, c) == c + 1)
             c++;
         out += sprintf(out, "%s%u", *out ? "," : "", from);
         if (c != from)
             out += sprintf(out, "-%u", c);
-        c = slv_next(bytes, c);
-        if (c >= 2 && c <= SLV_LAST)
+        c = lkt_next(bytes, c);
+        if (c >= 2 && c <= LKT_LAST)
             out += sprintf(out, ",");
     }
 }
 
 /* The bytes of an entry's chain, size long, gathered. */
-static uint8_t *gather(const uint8_t *bytes, const slv_entry *f, uint32_t size)
+static uint8_t *gather(const uint8_t *bytes, const lkt_entry *f, uint32_t size)
 {
     uint8_t *out = grab(size);
     uint32_t done = 0;
     unsigned c;
-    for (c = f->first; done < size; c = slv_next(bytes, c), done += SLV_SECTOR)
-        memcpy(out + done, bytes + slv_offset(c), size - done < SLV_SECTOR ? size - done : SLV_SECTOR);
+    for (c = f->first; done < size; c = lkt_next(bytes, c), done += LKT_SECTOR)
+        memcpy(out + done, bytes + lkt_offset(c), size - done < LKT_SECTOR ? size - done : LKT_SECTOR);
     return out;
 }
 
@@ -241,28 +241,28 @@ static uint8_t *gather(const uint8_t *bytes, const slv_entry *f, uint32_t size)
 static char *manifest(const disk *k)
 {
     /* Every cluster in a run of its own would take under 10 bytes each. */
-    char *m = grab(SLV_ENTRIES * 200 + 65536), *o = m, sha[65], *chain = grab(32768);
+    char *m = grab(LKT_ENTRIES * 200 + 65536), *o = m, sha[65], *chain = grab(32768);
     uint8_t h[32];
     unsigned c, from, i;
-    const slv_disk *d = &k->d;
-    o += sprintf(o, "sleeve 1\n");
+    const lkt_disk *d = &k->d;
+    o += sprintf(o, "locket 1\n");
     if (k->whole) {
-        slv_sha256(k->bytes, SLV_BYTES, h);
+        lkt_sha256(k->bytes, LKT_BYTES, h);
         hex(h, sha);
     } else {
         strcpy(sha, "-");
     }
-    o += sprintf(o, "disk %lu %s\n", (unsigned long)SLV_BYTES, sha);
-    slv_sha256(k->bytes, SLV_SYSTEM * SLV_SECTOR, h);
+    o += sprintf(o, "disk %lu %s\n", (unsigned long)LKT_BYTES, sha);
+    lkt_sha256(k->bytes, LKT_SYSTEM * LKT_SECTOR, h);
     hex(h, sha);
     o += sprintf(o, "system %s\n", sha);
     o += sprintf(o, "label %s\n", d->label[0] ? d->label : "-");
     o += sprintf(o, "serial %08lX\n", (unsigned long)d->serial);
     *chain = 0;
-    for (c = 2, i = 0; c <= SLV_LAST; c++) {
-        if (slv_next(k->bytes, c) != 0xff7)
+    for (c = 2, i = 0; c <= LKT_LAST; c++) {
+        if (lkt_next(k->bytes, c) != 0xff7)
             continue;
-        for (from = c; c < SLV_LAST && slv_next(k->bytes, c + 1) == 0xff7; c++)
+        for (from = c; c < LKT_LAST && lkt_next(k->bytes, c + 1) == 0xff7; c++)
             ;
         i += sprintf(chain + i, i ? ",%u" : "%u", from);
         if (c != from)
@@ -270,18 +270,18 @@ static char *manifest(const disk *k)
     }
     o += sprintf(o, "bad %u %s\n", d->bad, i ? chain : "-");
     for (i = 0; i < d->n; i++) {
-        const slv_entry *f = &d->entry[i];
-        uint32_t size = f->attr & 0x10 ? f->clusters * SLV_SECTOR : f->size;
+        const lkt_entry *f = &d->entry[i];
+        uint32_t size = f->attr & 0x10 ? f->clusters * LKT_SECTOR : f->size;
         uint8_t *bytes = gather(k->bytes, f, size);
-        slv_sha256(bytes, size, h);
+        lkt_sha256(bytes, size, h);
         free(bytes);
         hex(h, sha);
         runs(k->bytes, f->first, chain);
         o += sprintf(o, "%s %s %lu %u %s %s\n", f->attr & 0x10 ? "dir" : "file", f->name,
                      (unsigned long)size, f->clusters, chain, sha);
     }
-    o += sprintf(o, "used %lu %u\n", (unsigned long)d->used * SLV_SECTOR, d->used);
-    o += sprintf(o, "free %lu %u\n", (unsigned long)d->free * SLV_SECTOR, d->free);
+    o += sprintf(o, "used %lu %u\n", (unsigned long)d->used * LKT_SECTOR, d->used);
+    o += sprintf(o, "free %lu %u\n", (unsigned long)d->free * LKT_SECTOR, d->free);
     free(chain);
     return m;
 }
@@ -291,8 +291,8 @@ static char *manifest(const disk *k)
 static int make(int argc, char **argv)
 {
     const char *dir = 0, *out = 0, *mpath = 0, *env = getenv("SOURCE_DATE_EPOCH");
-    slv_options o;
-    slv_file *sf;
+    lkt_options o;
+    lkt_file *sf;
     file *f;
     disk k;
     int i, n, e, fixed_serial = 0, fixed_time = 0;
@@ -325,8 +325,8 @@ static int make(int argc, char **argv)
             when = strtoll(v, 0, 10), fixed_time = 1, i++;
         else if (!strcmp(a, "--bad-track")) {
             long t = strtol(v, 0, 10);
-            if (t < 1 || t >= (long)SLV_TRACKS)
-                die("%s", slv_error(SLV_TRACK), "");
+            if (t < 1 || t >= (long)LKT_TRACKS)
+                die("%s", lkt_error(LKT_TRACK), "");
             o.bad[t] = 1, i++;
         } else if (a[0] == '-' || dir)
             die("unknown argument %s\n%s", a, usage);
@@ -339,38 +339,38 @@ static int make(int argc, char **argv)
     f = folder(dir, &n);
     sf = grab(sizeof *sf * (size_t)(n + 1));
     for (i = 0; i < n; i++) {
-        sf[i] = (slv_file){f[i].name, f[i].data, f[i].size, fixed_time ? when : f[i].time};
-        need += (f[i].size + SLV_SECTOR - 1) / SLV_SECTOR * SLV_SECTOR;
+        sf[i] = (lkt_file){f[i].name, f[i].data, f[i].size, fixed_time ? when : f[i].time};
+        need += (f[i].size + LKT_SECTOR - 1) / LKT_SECTOR * LKT_SECTOR;
         if (!fixed_time && f[i].time > o.time)
             o.time = f[i].time;
     }
     if (fixed_time)
         o.time = when;
-    room = (SLV_LAST - 1) * SLV_SECTOR;
-    for (i = 1; i < (int)SLV_TRACKS; i++)
-        room -= o.bad[i] ? 36 * SLV_SECTOR : 0;
-    k.bytes = grab(SLV_BYTES);
+    room = (LKT_LAST - 1) * LKT_SECTOR;
+    for (i = 1; i < (int)LKT_TRACKS; i++)
+        room -= o.bad[i] ? 36 * LKT_SECTOR : 0;
+    k.bytes = grab(LKT_BYTES);
     k.whole = 1;
-    if ((e = slv_make(k.bytes, sf, n, &o))) {
-        for (i = 0; e == SLV_NAME && i < n; i++) {
-            slv_file one = sf[i];
+    if ((e = lkt_make(k.bytes, sf, n, &o))) {
+        for (i = 0; e == LKT_NAME && i < n; i++) {
+            lkt_file one = sf[i];
             one.size = 0;
-            if (slv_make(k.bytes, &one, 1, &o) == SLV_NAME)
+            if (lkt_make(k.bytes, &one, 1, &o) == LKT_NAME)
                 die("refused: %s is not an upper-case 8.3 name", f[i].name, "");
         }
-        if (e == SLV_FULL)
-            fprintf(stderr, "sleeve: refused: needs %s bytes, the disk holds %s: over by %s\n",
+        if (e == LKT_FULL)
+            fprintf(stderr, "locket: refused: needs %s bytes, the disk holds %s: over by %s\n",
                     comma(need), comma(room), comma(need - room)), exit(1);
-        die("refused: %s", slv_error(e), "");
+        die("refused: %s", lkt_error(e), "");
     }
     if (!fixed_serial) {     /* the first four bytes of the disk's hash with serial 0 */
-        slv_sha256(k.bytes, SLV_BYTES, h);
+        lkt_sha256(k.bytes, LKT_BYTES, h);
         o.serial = (uint32_t)h[0] << 24 | (uint32_t)h[1] << 16 | (uint32_t)h[2] << 8 | h[3];
-        slv_make(k.bytes, sf, n, &o);
+        lkt_make(k.bytes, sf, n, &o);
     }
 
     /* Read it back: every file where it should be, with its own bytes. */
-    if ((e = slv_read(k.bytes, &k.d)))
+    if ((e = lkt_read(k.bytes, &k.d)))
         bad_disk(out, &k.d, e);
     if (k.d.n != n)
         die("read back the wrong number of files", "", "");
@@ -381,10 +381,10 @@ static int make(int argc, char **argv)
             die("read back %s wrong", f[i].name, "");
         free(got);
     }
-    if (k.d.used * SLV_SECTOR != need || k.d.free * SLV_SECTOR != room - need)
+    if (k.d.used * LKT_SECTOR != need || k.d.free * LKT_SECTOR != room - need)
         die("read back the wrong count of clusters", "", "");
 
-    if (!(w = fopen(out, "wb")) || fwrite(k.bytes, 1, SLV_BYTES, w) != SLV_BYTES || fclose(w)) {
+    if (!(w = fopen(out, "wb")) || fwrite(k.bytes, 1, LKT_BYTES, w) != LKT_BYTES || fclose(w)) {
         remove(out);
         die("cannot write %s", out, "");
     }
@@ -442,7 +442,7 @@ static int check_folder(const char *dir, const char *mpath, char *want)
             ;
         if (i == n)
             die("%s is not on the disk", name, "");
-        slv_sha256(f[i].data, f[i].size, h);
+        lkt_sha256(f[i].data, f[i].size, h);
         hex(h, got);
         if (f[i].size != size || strcmp(got, sha))
             die("%s on the disk is not the manifest's", name, "");
@@ -457,7 +457,7 @@ static int check_folder(const char *dir, const char *mpath, char *want)
 
 static int differ(char **argv, const char *want, const char *got)
 {
-    fprintf(stderr, "sleeve: %s does not match %s\n  manifest: %s\n  disk:     %s\n", argv[0], argv[1],
+    fprintf(stderr, "locket: %s does not match %s\n  manifest: %s\n  disk:     %s\n", argv[0], argv[1],
             want ? want : "(nothing)", got ? got : "(nothing)");
     return 1;
 }

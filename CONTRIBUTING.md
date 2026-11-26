@@ -1,12 +1,12 @@
 # Contributing
 
-Bug reports, fixes and measurements are welcome. Open an [issue](https://github.com/iamkaf/sleeve/issues) for a bug or an idea, and a pull request for a change. Report a suspected vulnerability privately, as the [security policy](SECURITY.md) describes, not in a public issue.
+Bug reports, fixes and measurements are welcome. Open an [issue](https://github.com/iamkaf/locket/issues) for a bug or an idea, and a pull request for a change. Report a suspected vulnerability privately, as the [security policy](SECURITY.md) describes, not in a public issue.
 
 ## Keep the format
 
-Version 1 of the disk and the manifest is frozen ([FORMAT.md](FORMAT.md)). A change may make the tool better, but the same folder and options must still give the same disk and the same manifest, byte for byte, and `sleeve check` must keep accepting every disk and manifest it accepts now. A change that needs other bytes needs a new version number.
+Version 1 of the disk and the manifest is frozen ([FORMAT.md](FORMAT.md)). A change may make the tool better, but the same folder and options must still give the same disk and the same manifest, byte for byte, and `locket check` must keep accepting every disk and manifest it accepts now. A change that needs other bytes needs a new version number.
 
-The C, `sleeve.c` and `main.c`, is held to the Python reference, `sleeve.py`. A change to what is written goes into both, and `test.py` checks that they still agree. With `--mtools`, a disk must stay the bytes mtools 4.0.49 writes, and in Pinion's profile the bytes Pinion's own disk tool writes; `tests/parity.py` checks that where a checkout of Pinion is at hand.
+The C, `locket.c` and `main.c`, is held to the Python reference, `locket.py`. A change to what is written goes into both, and `test.py` checks that they still agree. With `--mtools`, a disk must stay the bytes mtools 4.0.49 writes, and in Pinion's profile the bytes Pinion's own disk tool writes; `tests/parity.py` checks that where a checkout of Pinion is at hand.
 
 ## Set up
 
@@ -17,8 +17,8 @@ You need a C compiler with AddressSanitizer and UndefinedBehaviorSanitizer, such
 CI runs these on Ubuntu 24.04, from the repository root:
 
 ```sh
-gcc -std=c11 -O2 -Wall -Wextra -Werror main.c sleeve.c -o sleeve
-gcc -std=c11 -Os -Wall -Wextra -Werror -ffreestanding -nostdlib -c sleeve.c -o sleeve.o
+gcc -std=c11 -O2 -Wall -Wextra -Werror main.c locket.c -o locket
+gcc -std=c11 -Os -Wall -Wextra -Werror -ffreestanding -nostdlib -c locket.c -o locket.o
 CC=clang python3 test.py
 python3 tests/parity.py
 ```

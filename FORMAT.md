@@ -1,6 +1,6 @@
 # The disk and the manifest
 
-Sleeve writes one kind of disk, the 3.5-inch 1.44 MB floppy with a FAT12 file system, and describes it in a plain-text manifest. Both are frozen as version 1: a change that writes other bytes for the same folder and options needs a new version.
+Locket writes one kind of disk, the 3.5-inch 1.44 MB floppy with a FAT12 file system, and describes it in a plain-text manifest. Both are frozen as version 1: a change that writes other bytes for the same folder and options needs a new version.
 
 ## The disk
 
@@ -23,7 +23,7 @@ All numbers are little-endian. Every byte not named below is zero, including the
 | Offset | Bytes | Value |
 |---|---|---|
 | 0 | 3 | `EB 3C 90`: a jump to offset 0x3E |
-| 3 | 8 | The OEM name: `SLEEVE  `, or `MTOO4049` with mtools' boot sector |
+| 3 | 8 | The OEM name: `LOCKET  `, or `MTOO4049` with mtools' boot sector |
 | 11 | 2 | 512 bytes a sector |
 | 13 | 1 | 1 sector a cluster |
 | 14 | 2 | 1 reserved sector |
@@ -43,9 +43,9 @@ All numbers are little-endian. Every byte not named below is zero, including the
 | 62 | | The boot code |
 | 510 | 2 | `55 AA` |
 
-**Sleeve's boot code** (the default) prints "This disk does not start a computer." and "Take it out and press a key.", waits for a key, and calls interrupt 19h so the BIOS tries the next device. It is 35 bytes, then the message and a zero, as `sleeve.c` lists them.
+**Locket's boot code** (the default) prints "This disk does not start a computer." and "Take it out and press a key.", waits for a key, and calls interrupt 19h so the BIOS tries the next device. It is 35 bytes, then the message and a zero, as `locket.c` lists them.
 
-**mtools' boot code** (`--mtools`) is the 47 bytes GNU mtools 4.0.49's `mformat` writes: it copies itself to 0x8000 and loads the first hard disk's boot sector in its place. With it come the 16-byte partition entry `mformat` writes at offset 446, `80 00 01 00 01 01 12 4F 00 00 00 00 40 0B 00 00`, which describes the floppy itself. This is how a disk made by Sleeve can be the same bytes as one made by `mformat` and `mcopy`.
+**mtools' boot code** (`--mtools`) is the 47 bytes GNU mtools 4.0.49's `mformat` writes: it copies itself to 0x8000 and loads the first hard disk's boot sector in its place. With it come the 16-byte partition entry `mformat` writes at offset 446, `80 00 01 00 01 01 12 4F 00 00 00 00 40 0B 00 00`, which describes the floppy itself. This is how a disk made by Locket can be the same bytes as one made by `mformat` and `mcopy`.
 
 ### The FATs
 
@@ -60,11 +60,11 @@ Each cluster has a 12-bit entry. Cluster *c*'s is at byte *c* × 3 / 2 of the FA
 
 Entries 0 and 1 are `FF0` and `FFF`. Entries past cluster 2848 are zero.
 
-**A bad track.** With `--bad-track T`, every cluster of track *T* is marked `FF7` in both FATs, so no system writes a file there. Sleeve then never writes those sectors: they stay zero in the image, and a disk read as a device is never read there either. This is for a drive that cannot use a track. Pinion's drive writes track 1 on top of track 0, which holds the system sectors, so Pinion's disks mark track 1 bad.
+**A bad track.** With `--bad-track T`, every cluster of track *T* is marked `FF7` in both FATs, so no system writes a file there. Locket then never writes those sectors: they stay zero in the image, and a disk read as a device is never read there either. This is for a drive that cannot use a track. Pinion's drive writes track 1 on top of track 0, which holds the system sectors, so Pinion's disks mark track 1 bad.
 
 ### Where files go
 
-Files are written in the order given, which for `sleeve make` is their names sorted by byte. Each takes the lowest free clusters, in order, skipping bad ones, so a file runs on unbroken except across a bad track. An empty file has no cluster.
+Files are written in the order given, which for `locket make` is their names sorted by byte. Each takes the lowest free clusters, in order, skipping bad ones, so a file runs on unbroken except across a bad track. An empty file has no cluster.
 
 ### The root directory
 
@@ -86,14 +86,14 @@ The label's entry comes first, if there is a label, then one entry for each file
 
 Times are UTC, held to 1980-01-01 00:00:00 and 2107-12-31 23:59:58.
 
-**Names** are upper-case 8.3: one to eight characters, then optionally a dot and one to three more. A character is `A` to `Z`, `0` to `9`, or one of ``! # $ % & ( ) - @ ^ _ ` { } ~``. DOS also allows `'`, but mtools gives such a name a long-name entry, so Sleeve refuses it. A **label** is one to eleven of the same characters, and spaces after the first. At most 224 entries, the label's included.
+**Names** are upper-case 8.3: one to eight characters, then optionally a dot and one to three more. A character is `A` to `Z`, `0` to `9`, or one of ``! # $ % & ( ) - @ ^ _ ` { } ~``. DOS also allows `'`, but mtools gives such a name a long-name entry, so Locket refuses it. A **label** is one to eleven of the same characters, and spaces after the first. At most 224 entries, the label's included.
 
 ## The manifest
 
-`sleeve make -m` writes it, and `sleeve list` prints it from a disk. One line a fact, in this order, fields separated by one space:
+`locket make -m` writes it, and `locket list` prints it from a disk. One line a fact, in this order, fields separated by one space:
 
 ```
-sleeve 1
+locket 1
 disk 1474560 056dbcb8c3fb3d3bde81a5fe922e907dea4b4edb71cf789cbc6ec4ea525bea65
 system 6476711e1fe31ae3544970fedb3debd85de8492708392a369b12c397671a5606
 label PINION
@@ -108,14 +108,14 @@ free 1435648 2804
 
 | Line | Fields |
 |---|---|
-| `sleeve 1` | The manifest's version |
+| `locket 1` | The manifest's version |
 | `disk` | The disk's size, and the SHA-256 of all of it, or `-` when it was read as a device |
 | `system` | The SHA-256 of the system sectors: boot sector, FATs and root, so every name, date, size and chain |
 | `label` | The label, or `-`. It may hold spaces, so it is the rest of the line |
 | `serial` | The serial, as eight upper-case hex digits |
 | `bad` | How many clusters are marked bad, and which, as runs, or `-` |
 | `file` | Its name, size in bytes, clusters, the clusters as runs (or `-`), and the SHA-256 of its bytes |
-| `dir` | As `file`, for a directory in the root, which Sleeve never writes, sized and hashed as its whole clusters |
+| `dir` | As `file`, for a directory in the root, which Locket never writes, sized and hashed as its whole clusters |
 | `used` | Bytes and clusters that files hold |
 | `free` | Bytes and clusters free |
 
@@ -123,7 +123,7 @@ Runs are cluster numbers in chain order, a run of consecutive ones written `firs
 
 ## Reading a disk back
 
-`sleeve check DISK MANIFEST` makes the manifest of `DISK` and compares it with `MANIFEST` line by line. It passes only when every line is the same, and says the first that is not. Before that, the reader checks the disk itself, and refuses one where:
+`locket check DISK MANIFEST` makes the manifest of `DISK` and compares it with `MANIFEST` line by line. It passes only when every line is the same, and says the first that is not. Before that, the reader checks the disk itself, and refuses one where:
 
 - the boot sector is not the 1.44 MB layout above, or lacks `55 AA`;
 - the two FATs differ, or entry 0 is not `FF0`;

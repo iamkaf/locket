@@ -1,14 +1,14 @@
-"""Holds Sleeve's disks to those of the project it was taken from, byte for
+"""Holds Locket's disks to those of the project it was taken from, byte for
 byte, with that project's own disk tool.
 
     python3 tests/parity.py SOURCE
-    SLEEVE_SOURCE=SOURCE python3 tests/parity.py
+    LOCKET_SOURCE=SOURCE python3 tests/parity.py
 
 SOURCE is a checkout of that project, Pinion. Without one, the script says
 so and exits cleanly, so it can run anywhere. With one, it loads Pinion's
 `tools/pinion` into this process with its build directory moved to a
 temporary one, and for each folder makes the disk with Pinion's
-`disk image` and with `sleeve make` in Pinion's profile: track 1 marked bad,
+`disk image` and with `locket make` in Pinion's profile: track 1 marked bad,
 mtools' boot sector, Pinion's label, serial and time. The two must be the
 same bytes, and the bytes used and free that Pinion reports must be the
 manifest's.
@@ -32,12 +32,12 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 root = Path(__file__).resolve().parent.parent
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
-given = args[0] if args else os.environ.get("SLEEVE_SOURCE")
+given = args[0] if args else os.environ.get("LOCKET_SOURCE")
 if not given or not (Path(given).expanduser() / "tools" / "pinion").is_file():
-    print("parity: skipped, no source checkout (pass its path, or set SLEEVE_SOURCE)")
+    print("parity: skipped, no source checkout (pass its path, or set LOCKET_SOURCE)")
     sys.exit(0)
 source = Path(given).expanduser().resolve()
-work = Path(tempfile.mkdtemp(prefix="sleeve-parity-"))
+work = Path(tempfile.mkdtemp(prefix="locket-parity-"))
 
 sys.path.insert(0, str(source / "tools"))     # where tools/pinion finds its own modules
 loader = importlib.machinery.SourceFileLoader("pinion_tool", str(source / "tools" / "pinion"))
@@ -49,8 +49,8 @@ pinion.say = lambda *a, **k: None
 os.makedirs(pinion.BUILD)
 
 cc = os.environ.get("CC", "cc")
-subprocess.run([cc, "-std=c11", "-O2", str(root / "main.c"), str(root / "sleeve.c"), "-o",
-                str(work / "sleeve")], check=True)
+subprocess.run([cc, "-std=c11", "-O2", str(root / "main.c"), str(root / "locket.c"), "-o",
+                str(work / "locket")], check=True)
 profile = ["--bad-track", str(pinion.DEAD_TRACK), "--mtools", "--label", pinion.LABEL,
            "--serial", pinion.SERIAL, "--time", pinion.EPOCH]
 
@@ -83,10 +83,10 @@ bad = 0
 for what, d in folders:
     said = pinion.disk_image([str(d)])
     theirs = Path(pinion.BUILD, "pinion.img").read_bytes()
-    p = subprocess.run([str(work / "sleeve"), "make", str(d), "-o", str(work / "ours.img"),
+    p = subprocess.run([str(work / "locket"), "make", str(d), "-o", str(work / "ours.img"),
                         "-m", str(work / "ours.txt"), *profile], capture_output=True, text=True)
     if p.returncode:
-        print(f"parity: {what}: sleeve refused: {p.stderr.strip()}")
+        print(f"parity: {what}: locket refused: {p.stderr.strip()}")
         bad += 1
         continue
     ours = (work / "ours.img").read_bytes()

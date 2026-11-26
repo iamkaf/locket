@@ -31,8 +31,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends mtools dosfstools ||
             { sudo apt-get update && sudo apt-get install -y --no-install-recommends mtools dosfstools; }
       - run: gcc --version && clang --version && mformat --version
-      - run: gcc -std=c11 -O2 -Wall -Wextra -Werror main.c sleeve.c -o sleeve
-      - run: gcc -std=c11 -Os -Wall -Wextra -Werror -ffreestanding -nostdlib -c sleeve.c -o sleeve.o
+      - run: gcc -std=c11 -O2 -Wall -Wextra -Werror main.c locket.c -o locket
+      - run: gcc -std=c11 -Os -Wall -Wextra -Werror -ffreestanding -nostdlib -c locket.c -o locket.o
       - run: CC=clang python3 test.py
       - run: python3 tests/parity.py
 
@@ -44,11 +44,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/msvc
       - shell: pwsh
-        run: cl /nologo /O2 /std:c11 /D_CRT_SECURE_NO_WARNINGS main.c sleeve.c /Fe:sleeve.exe
+        run: cl /nologo /O2 /std:c11 /D_CRT_SECURE_NO_WARNINGS main.c locket.c /Fe:locket.exe
       - shell: pwsh
         run: |
           New-Item -ItemType Directory game | Out-Null
           Set-Content -NoNewline game/GAME.TXT "hello"
-          ./sleeve.exe make game -o game.img -m game.txt --label TEST
-          ./sleeve.exe check game.img game.txt
-          ./sleeve.exe check game game.txt
+          ./locket.exe make game -o game.img -m game.txt --label TEST
+          ./locket.exe check game.img game.txt
+          ./locket.exe check game game.txt

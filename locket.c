@@ -1,6 +1,6 @@
-/* Sleeve: files in, a 1.44 MB FAT12 floppy image out. See sleeve.h and
+/* Locket: files in, a 1.44 MB FAT12 floppy image out. See locket.h and
    FORMAT.md. Freestanding: it calls nothing outside itself. */
-#include "sleeve.h"
+#include "locket.h"
 
 #define FAT1 1u                     /* each FAT's first sector */
 #define FAT2 10u
@@ -56,29 +56,29 @@ static uint32_t get32(const uint8_t *p)
 
 /* ------------------------------------------------------------ the FAT */
 
-unsigned slv_next(const uint8_t *disk, unsigned c)
+unsigned lkt_next(const uint8_t *disk, unsigned c)
 {
-    unsigned w = get16(disk + FAT1 * SLV_SECTOR + c * 3 / 2);
+    unsigned w = get16(disk + FAT1 * LKT_SECTOR + c * 3 / 2);
     return (c & 1 ? w >> 4 : w) & 0xfff;
 }
 
 static void set_next(uint8_t *disk, unsigned c, unsigned v)
 {
-    uint8_t *p = disk + FAT1 * SLV_SECTOR + c * 3 / 2;
+    uint8_t *p = disk + FAT1 * LKT_SECTOR + c * 3 / 2;
     unsigned w = get16(p);
     w = c & 1 ? (w & 0x000f) | v << 4 : (w & 0xf000) | v;
     put16(p, w);
 }
 
-uint32_t slv_offset(unsigned c)
+uint32_t lkt_offset(unsigned c)
 {
-    return (SLV_SYSTEM + c - 2) * SLV_SECTOR;
+    return (LKT_SYSTEM + c - 2) * LKT_SECTOR;
 }
 
 /* The clusters of track t, which is wholly in the data area for t >= 1. */
 static unsigned track_first(unsigned t)
 {
-    return t * TRACK - SLV_SYSTEM + 2;
+    return t * TRACK - LKT_SYSTEM + 2;
 }
 
 /* ------------------------------------------------------------ names and times */
@@ -176,7 +176,7 @@ static void entry(uint8_t *e, const uint8_t name[11], unsigned attr, int64_t t, 
 
 static const uint8_t bpb[] = {
     0xeb, 0x3c, 0x90,                       /* jmp short 0x3e; nop */
-    'S', 'L', 'E', 'E', 'V', 'E', ' ', ' ', /* OEM name */
+    'L', 'O', 'C', 'K', 'E', 'T', ' ', ' ', /* OEM name */
     0x00, 0x02,                             /* 512 bytes a sector */
     0x01,                                   /* a sector a cluster */
     0x01, 0x00,                             /* one reserved sector: this one */
@@ -248,7 +248,7 @@ static const uint8_t partition[] = {
     0x40, 0x0b, 0x00, 0x00,                 /* 2,880 sectors */
 };
 
-static void boot(uint8_t *b, const slv_options *o, const uint8_t label[11])
+static void boot(uint8_t *b, const lkt_options *o, const uint8_t label[11])
 {
     copy(b, bpb, sizeof bpb);
     put32(b + 39, o->serial);
@@ -268,39 +268,39 @@ static void boot(uint8_t *b, const slv_options *o, const uint8_t label[11])
 
 /* ------------------------------------------------------------ making a disk */
 
-int slv_make(uint8_t *disk, const slv_file *files, int n, const slv_options *o)
+int lkt_make(uint8_t *disk, const lkt_file *files, int n, const lkt_options *o)
 {
-    uint8_t label[11], names[SLV_ENTRIES][11];
-    uint8_t *root = disk + ROOT * SLV_SECTOR;
-    unsigned t, c, next = 2, free = SLV_LAST - 1, need = 0;
+    uint8_t label[11], names[LKT_ENTRIES][11];
+    uint8_t *root = disk + ROOT * LKT_SECTOR;
+    unsigned t, c, next = 2, free = LKT_LAST - 1, need = 0;
     int i, j, slot = 0;
 
     if (o->label && !label11(o->label, label))
-        return SLV_LABEL;
-    if (n < 0 || n > (int)SLV_ENTRIES - !!o->label)
-        return SLV_MANY;
+        return LKT_LABEL;
+    if (n < 0 || n > (int)LKT_ENTRIES - !!o->label)
+        return LKT_MANY;
     for (i = 0; i < n; i++) {
         if (!name83(files[i].name, names[i]))
-            return SLV_NAME;
+            return LKT_NAME;
         for (j = 0; j < i; j++)
             if (same(names[i], names[j], 11))
-                return SLV_SAME;
-        if (files[i].size > SLV_BYTES)
-            return SLV_FULL;
-        need += (files[i].size + SLV_SECTOR - 1) / SLV_SECTOR;
+                return LKT_SAME;
+        if (files[i].size > LKT_BYTES)
+            return LKT_FULL;
+        need += (files[i].size + LKT_SECTOR - 1) / LKT_SECTOR;
     }
     if (o->bad[0])
-        return SLV_TRACK;
-    for (t = 1; t < SLV_TRACKS; t++)
+        return LKT_TRACK;
+    for (t = 1; t < LKT_TRACKS; t++)
         free -= o->bad[t] ? TRACK : 0;
     if (need > free)
-        return SLV_FULL;
+        return LKT_FULL;
 
-    fill(disk, 0, SLV_BYTES);
+    fill(disk, 0, LKT_BYTES);
     boot(disk, o, o->label ? label : (const uint8_t *)"NO NAME    ");
     set_next(disk, 0, 0xff0);               /* the media byte, then all ones */
     set_next(disk, 1, END);
-    for (t = 1; t < SLV_TRACKS; t++)
+    for (t = 1; t < LKT_TRACKS; t++)
         for (c = 0; o->bad[t] && c < TRACK; c++)
             set_next(disk, track_first(t) + c, BAD);
 
@@ -309,21 +309,21 @@ int slv_make(uint8_t *disk, const slv_file *files, int n, const slv_options *o)
     for (i = 0; i < n; i++) {
         uint32_t done, left = files[i].size;
         unsigned first = 0, prev = 0;
-        for (done = 0; done < files[i].size; done += SLV_SECTOR, left -= SLV_SECTOR) {
-            while (slv_next(disk, next))    /* the first free cluster, past bad ones */
+        for (done = 0; done < files[i].size; done += LKT_SECTOR, left -= LKT_SECTOR) {
+            while (lkt_next(disk, next))    /* the first free cluster, past bad ones */
                 next++;
             if (prev)
                 set_next(disk, prev, next);
             else
                 first = next;
-            copy(disk + slv_offset(next), files[i].data + done, left < SLV_SECTOR ? left : SLV_SECTOR);
+            copy(disk + lkt_offset(next), files[i].data + done, left < LKT_SECTOR ? left : LKT_SECTOR);
             set_next(disk, next, END);
             prev = next;
         }
         entry(root + 32 * slot++, names[i], 0x20, files[i].time, first, files[i].size);
     }
-    copy(disk + FAT2 * SLV_SECTOR, disk + FAT1 * SLV_SECTOR, FATSZ * SLV_SECTOR);
-    return SLV_OK;
+    copy(disk + FAT2 * LKT_SECTOR, disk + FAT1 * LKT_SECTOR, FATSZ * LKT_SECTOR);
+    return LKT_OK;
 }
 
 /* ------------------------------------------------------------ reading a disk */
@@ -342,42 +342,42 @@ static void name_of(const uint8_t *e, char *out)
     out[n] = 0;
 }
 
-static int fail(slv_disk *d, int code, uint32_t at)
+static int fail(lkt_disk *d, int code, uint32_t at)
 {
     d->at = at;
     return code;
 }
 
-int slv_read(const uint8_t *disk, slv_disk *d)
+int lkt_read(const uint8_t *disk, lkt_disk *d)
 {
-    uint8_t seen[SLV_LAST + 1];
-    const uint8_t *root = disk + ROOT * SLV_SECTOR;
+    uint8_t seen[LKT_LAST + 1];
+    const uint8_t *root = disk + ROOT * LKT_SECTOR;
     unsigned c, v, i, k;
 
     fill((uint8_t *)d, 0, sizeof *d);
     if (!same(disk + 11, bpb + 11, 22) || disk[510] != 0x55 || disk[511] != 0xaa)
-        return fail(d, SLV_LAYOUT, 0);
-    if (!same(disk + FAT1 * SLV_SECTOR, disk + FAT2 * SLV_SECTOR, FATSZ * SLV_SECTOR))
-        return fail(d, SLV_FATS, 0);
-    if (slv_next(disk, 0) != 0xff0)
-        return fail(d, SLV_ENTRY, 0);
+        return fail(d, LKT_LAYOUT, 0);
+    if (!same(disk + FAT1 * LKT_SECTOR, disk + FAT2 * LKT_SECTOR, FATSZ * LKT_SECTOR))
+        return fail(d, LKT_FATS, 0);
+    if (lkt_next(disk, 0) != 0xff0)
+        return fail(d, LKT_ENTRY, 0);
     if (disk[38] == 0x29)
         d->serial = get32(disk + 39);
 
     fill(seen, 0, sizeof seen);
-    for (c = 2; c <= SLV_LAST; c++) {
-        v = slv_next(disk, c);
+    for (c = 2; c <= LKT_LAST; c++) {
+        v = lkt_next(disk, c);
         if (v == 0)
             d->free++;
         else if (v == BAD)
             d->bad++;
-        else if (v == 1 || (v > SLV_LAST && v < 0xff8))
-            return fail(d, SLV_ENTRY, c);
+        else if (v == 1 || (v > LKT_LAST && v < 0xff8))
+            return fail(d, LKT_ENTRY, c);
     }
 
-    for (i = 0; i < SLV_ENTRIES && root[32 * i]; i++) {
+    for (i = 0; i < LKT_ENTRIES && root[32 * i]; i++) {
         const uint8_t *e = root + 32 * i;
-        slv_entry *f;
+        lkt_entry *f;
         if (e[0] == 0xe5 || (e[11] & 0x3f) == 0x0f)   /* deleted, or a long name's part */
             continue;
         if (e[11] & 0x08) {
@@ -395,28 +395,28 @@ int slv_read(const uint8_t *disk, slv_disk *d)
         f->size = f->attr & 0x10 ? 0 : get32(e + 28);
         f->first = (uint16_t)get16(e + 26);
         for (c = f->first; c; f->clusters++) {
-            if (c < 2 || c > SLV_LAST || seen[c])
-                return fail(d, SLV_CHAIN, i);
+            if (c < 2 || c > LKT_LAST || seen[c])
+                return fail(d, LKT_CHAIN, i);
             seen[c] = 1;
-            v = slv_next(disk, c);
+            v = lkt_next(disk, c);
             if (v == 0 || v == BAD)
-                return fail(d, SLV_CHAIN, i);
+                return fail(d, LKT_CHAIN, i);
             c = v >= 0xff8 ? 0 : v;
         }
         if (f->attr & 0x10 ? !f->clusters
-                           : f->clusters != (f->size + SLV_SECTOR - 1) / SLV_SECTOR)
-            return fail(d, SLV_LENGTH, i);
+                           : f->clusters != (f->size + LKT_SECTOR - 1) / LKT_SECTOR)
+            return fail(d, LKT_LENGTH, i);
         d->used = (uint16_t)(d->used + f->clusters);
     }
-    for (c = 2; c <= SLV_LAST; c++) {
-        v = slv_next(disk, c);
+    for (c = 2; c <= LKT_LAST; c++) {
+        v = lkt_next(disk, c);
         if (v && v != BAD && !seen[c])
-            return fail(d, SLV_LOST, c);
+            return fail(d, LKT_LOST, c);
     }
-    return SLV_OK;
+    return LKT_OK;
 }
 
-const char *slv_error(int code)
+const char *lkt_error(int code)
 {
     static const char *const say[] = {
         "ok",
@@ -470,7 +470,7 @@ static void block(uint32_t h[8], const uint8_t *p)
     h[0] += a, h[1] += b, h[2] += c, h[3] += d, h[4] += e, h[5] += f, h[6] += g, h[7] += k;
 }
 
-void slv_sha256(const void *data, size_t n, uint8_t out[32])
+void lkt_sha256(const void *data, size_t n, uint8_t out[32])
 {
     uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};

@@ -1,6 +1,6 @@
-"""The reference for sleeve.c and main.c: the same disk and the same
+"""The reference for locket.c and main.c: the same disk and the same
 manifest, in Python, for the tests to hold the C to. FORMAT.md describes
-both. Nobody needs it to use Sleeve.
+both. Nobody needs it to use Locket.
 
     make(files, label=None, serial=0, time=0, bad=(), mtools=False) -> bytes
     manifest(disk, whole=True) -> str
@@ -17,7 +17,7 @@ BAD, END = 0xFF7, 0xFFF
 NAME = re.compile(r"^[A-Z0-9!#$%&()\-@^_`{}~]{1,8}(\.[A-Z0-9!#$%&()\-@^_`{}~]{1,3})?$")
 LABEL = re.compile(r"^[A-Z0-9!#$%&()\-@^_`{}~][A-Z0-9!#$%&()\-@^_`{}~ ]{0,10}$")
 
-BPB = bytes([0xEB, 0x3C, 0x90]) + b"SLEEVE  " + struct.pack(
+BPB = bytes([0xEB, 0x3C, 0x90]) + b"LOCKET  " + struct.pack(
     "<HBHBHHBHHHIIBBB", 512, 1, 1, 2, 224, 2880, 0xF0, 9, 18, 2, 0, 0, 0, 0, 0x29)
 OURS = bytes.fromhex("fafc31c08ed88ed0bc007cfbbe617cac84c07409b40ebb0700cd10ebf231c0cd16cd19")
 WORDS = b"This disk does not start a computer.\r\nTake it out and press a key.\r\n\0"
@@ -139,10 +139,10 @@ def runs(cs):
 
 
 def manifest(disk, whole=True):
-    """The manifest of a disk sleeve.c writes; it trusts the layout, which
+    """The manifest of a disk locket.c writes; it trusts the layout, which
     the C reader checks."""
     sha = lambda b: hashlib.sha256(b).hexdigest()  # noqa: E731
-    lines = ["sleeve 1", f"disk {BYTES} {sha(disk) if whole else '-'}",
+    lines = ["locket 1", f"disk {BYTES} {sha(disk) if whole else '-'}",
              f"system {sha(disk[:SYSTEM * SECTOR])}"]
     label, files = None, []
     for i in range(ENTRIES):

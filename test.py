@@ -1,9 +1,9 @@
 """The tests. CC picks the compiler (cc by default), which must take GCC's
 flags and have AddressSanitizer and UndefinedBehaviorSanitizer.
 
-- sleeve.c compiles freestanding, with no undefined symbols;
-- tests/api.c: SHA-256, every refusal, and every kind of damage slv_read finds;
-- the C command makes the same disk and manifest as sleeve.py, for random
+- locket.c compiles freestanding, with no undefined symbols;
+- tests/api.c: SHA-256, every refusal, and every kind of damage lkt_read finds;
+- the C command makes the same disk and manifest as locket.py, for random
   folders with and without a label, bad tracks and mtools' boot sector;
 - each disk checks against its manifest, whole and read as a device, and
   lists as its manifest;
@@ -26,19 +26,19 @@ from pathlib import Path
 root = Path(__file__).resolve().parent
 sys.path.insert(0, str(root))
 sys.dont_write_bytecode = True
-import sleeve  # noqa: E402
+import locket  # noqa: E402
 
 os.chdir(root)
 rng = random.Random(1440)
 cc = os.environ.get("CC", "cc")
-work = Path(tempfile.mkdtemp(prefix="sleeve-"))
+work = Path(tempfile.mkdtemp(prefix="locket-"))
 atexit.register(shutil.rmtree, work, True)
 os.environ["ASAN_OPTIONS"] = "detect_leaks=0"      # the command frees nothing before it exits
 os.environ.pop("SOURCE_DATE_EPOCH", None)
 strict = ["-std=c11", "-Wall", "-Wextra", "-Werror"]
 sanitized = strict + ["-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
 # The digest of the disks made from the fixed folder below, in both boot sectors.
-BLESSED = "e8d687baef002a55db36f327f159448d7a64449364356d4577d6f0eaae1a3e5f"
+BLESSED = "12ab342fefca3feb2f1f5fc3a8531c54683fc567da632c3dcd8cf6545bf423d2"
 checked = 0
 
 
@@ -58,13 +58,13 @@ def expect(cond, what):
 
 # ---------------------------------------------------------------- build
 
-run(cc, *strict, "-Os", "-ffreestanding", "-nostdlib", "-c", "sleeve.c", "-o", work / "free.o")
+run(cc, *strict, "-Os", "-ffreestanding", "-nostdlib", "-c", "locket.c", "-o", work / "free.o")
 if shutil.which("nm"):
     undefined = run("nm", "-u", work / "free.o").stdout.split()
     expect(not undefined, f"the freestanding library needs {undefined}")
-run(cc, *sanitized, "main.c", "sleeve.c", "-o", work / "sleeve")
-run(cc, *sanitized, "tests/api.c", "sleeve.c", "-o", work / "api")
-cli = work / "sleeve"
+run(cc, *sanitized, "main.c", "locket.c", "-o", work / "locket")
+run(cc, *sanitized, "tests/api.c", "locket.c", "-o", work / "api")
+cli = work / "locket"
 
 # ---------------------------------------------------------------- the library
 
@@ -125,9 +125,9 @@ def one(files, label=None, serial=0x1234ABCD, time=1767225600, bad=(), mtools=Fa
     expect(p.returncode == 0, f"make: {p.stderr}")
     disk = img.read_bytes()
     ordered = sorted(files)
-    want = sleeve.make([(n, b, time) for n, b in ordered], label, serial, time, bad, mtools)
+    want = locket.make([(n, b, time) for n, b in ordered], label, serial, time, bad, mtools)
     expect(disk == want, f"the C and Python disks differ for {len(files)} files, bad {bad}")
-    expect(man.read_text() == sleeve.manifest(want), "the C and Python manifests differ")
+    expect(man.read_text() == locket.manifest(want), "the C and Python manifests differ")
     expect(run(cli, "list", img).stdout == man.read_text(), "list is not the manifest")
     run(cli, "check", img, man)
     run(cli, "check", img, man, "--as-device")
@@ -146,12 +146,12 @@ for trial in range(60):
 
 files = [("LINUX.COM", rng.randbytes(9000)), ("PINION.DAT", rng.randbytes(40000)), ("ZERO", b"")]
 disk, img, man = one(files, "PINION", 0x50494E49, 1767225600, (1,), True)
-slack = sleeve.offset(sleeve.chain(disk, 2)[-1]) + 9000 % 512 + 5     # past LINUX.COM's end
+slack = locket.offset(locket.chain(disk, 2)[-1]) + 9000 % 512 + 5     # past LINUX.COM's end
 cases = {
-    "a file's byte": (sleeve.offset(2) + 100, False, False),
+    "a file's byte": (locket.offset(2) + 100, False, False),
     "the second FAT": (10 * 512 + 3, False, False),
     "the boot code": (0x50, False, False),
-    "a free cluster": (sleeve.offset(2000), False, True),
+    "a free cluster": (locket.offset(2000), False, True),
     "the bad track": (36 * 512 + 7, False, True),
     "a file's slack": (slack, False, True),
 }
@@ -166,7 +166,7 @@ for what, (at, whole_ok, device_ok) in cases.items():
 (work / "short.img").write_bytes(disk[:-1])
 expect(run(cli, "check", work / "short.img", man, ok=False).returncode == 1, "a short image")
 bent = bytearray(disk)
-bent[sleeve.offset(2) + 5] ^= 1
+bent[locket.offset(2) + 5] ^= 1
 (work / "bent.img").write_bytes(bent)
 for how in ([], ["--as-device"]):
     said = run(cli, "check", work / "bent.img", man, *how, ok=False).stderr
@@ -220,13 +220,13 @@ os.utime(d / "NEW.TXT", (1700000001, 1700000001))
 p, img, man = make(d, "--label", "DATES")
 expect(p.returncode == 0, f"make: {p.stderr}")
 got = img.read_bytes()
-zero = sleeve.make([("NEW.TXT", b"new", 1700000001), ("OLD.TXT", b"old", 1000000000)], "DATES", 0, 1700000001)
+zero = locket.make([("NEW.TXT", b"new", 1700000001), ("OLD.TXT", b"old", 1000000000)], "DATES", 0, 1700000001)
 serial = int.from_bytes(hashlib.sha256(zero).digest()[:4], "big")
-expect(got == sleeve.make([("NEW.TXT", b"new", 1700000001), ("OLD.TXT", b"old", 1000000000)], "DATES",
+expect(got == locket.make([("NEW.TXT", b"new", 1700000001), ("OLD.TXT", b"old", 1000000000)], "DATES",
                           serial, 1700000001), "the default times and serial")
 os.environ["SOURCE_DATE_EPOCH"] = "1767225600"
 p, img, man = make(d, "--serial", "0")
-expect(img.read_bytes() == sleeve.make([("NEW.TXT", b"new", 1767225600), ("OLD.TXT", b"old", 1767225600)],
+expect(img.read_bytes() == locket.make([("NEW.TXT", b"new", 1767225600), ("OLD.TXT", b"old", 1767225600)],
                                        None, 0, 1767225600), "SOURCE_DATE_EPOCH")
 del os.environ["SOURCE_DATE_EPOCH"]
 for t in (0, 315532799, 4354819200, 2**40):   # held to 1980 and 2107
